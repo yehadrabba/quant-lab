@@ -127,6 +127,9 @@ def player_context(logs):
             | {"season_observed": describe([s[k] for s in stats if k in s])}
             for k in sorted(set().union(*(s.keys() for s in stats)))
         },
+        "usage_estimated": describe(
+            [r["usage_estimated"] for r in played if r.get("usage_estimated") is not None]
+        ),
         "starts": sum(r["starter"] for r in played),
         "minutes_delta_5": (
             sum(r["minutes"] for r in played[-5:]) - sum(r["minutes"] for r in played[-10:-5])
@@ -164,10 +167,17 @@ def possessions(lines, opponents):
 def rotations(history, boxes):
     logs = {}
     for g in history:
+        usage = usage_estimates(boxes.get(g.id, []))
         for r in boxes.get(g.id, []):
             p = r["doc"]
             logs.setdefault(p["player"], []).append(
-                dict(p, event=g.id, start=stamp(g.start), source=r["source"])
+                dict(
+                    p,
+                    event=g.id,
+                    start=stamp(g.start),
+                    source=r["source"],
+                    usage_estimated=usage.get(p["player"]),
+                )
             )
     # Un regreso a un equipo no debe mezclar dos etapas separadas.
     for pid, rows in logs.items():
@@ -183,3 +193,24 @@ def available(injuries, cutoff, max_age):
         if r["observed"] >= stamp(cutoff - timedelta(minutes=max_age))
         and r["observed"] <= stamp(cutoff)
     ]
+
+
+def usage_estimates(rows):
+    """Aproximación de USG% mediante minutos de equipo, sin minutos simultáneos."""
+
+    def endings(stats):
+        return stats["FGA"] + 0.44 * stats["FTA"] + stats["TO"]
+
+    result = {}
+    for team in {r["team"] for r in rows}:
+        active = [r["doc"] for r in rows if r["team"] == team and r["doc"]["played"]]
+        minutes = sum(p["minutes"] for p in active)
+        total = sum(endings(p["stats"]) for p in active)
+        if minutes < 230 or not total:
+            continue
+        for p in active:
+            if p["minutes"] > 0:
+                result[p["player"]] = (
+                    100 * endings(p["stats"]) * minutes / (5 * p["minutes"] * total)
+                )
+    return result

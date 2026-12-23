@@ -78,7 +78,9 @@ def load():
                     "Hora de corte": local(r.cutoff),
                     "Evento": r.event,
                     "Modelo": r.model[:8],
-                    "Victoria local": f"{r.doc['estimate']['probability']:.0%}",
+                    "Victoria local": f"{r.doc['estimate']['probability']:.0%}"
+                    if r.doc["estimate"]
+                    else "Sin base colectiva",
                 }
                 for r in reversed(list(unique_predictions(reversed(recent))))
             ]
@@ -287,6 +289,12 @@ def show(doc, predictions, issues, jobs):
                     ("FG observado", f"{data['fg']:.1%}" if data["fg"] is not None else "—"),
                 ]
             )
+            if "starts" in data:
+                st.caption(
+                    f"Titular en {data['starts']} participaciones · {data['starter_transitions']} cambios observados entre partidos jugados."
+                )
+                if data["usage_estimated"]["n"]:
+                    st.write(f"Uso medio estimado · {data['usage_estimated']['mean']:.1f} %")
             if data["n"]:
                 fam = st.selectbox(
                     "Variable", ["PTS", "PRA", "REB", "AST", "3PM", "FGA", "FTA", "PF"]
@@ -300,6 +308,12 @@ def show(doc, predictions, issues, jobs):
                         fig.add_hline(y=q["line"], line_color=ORANGE)
                 plot(fig, "player", "Partido observado", fam)
                 table([{"Ventana": k, **v} for k, v in data["series"][fam].items()])
+            for result in selected["joint"].values():
+                if pid in result["players"] and "shared_games" in result:
+                    n = len(result["shared_games"])
+                    corr = result["observed_points_correlation"]
+                    label = f"{corr:.2f}" if corr is not None else "sin base suficiente"
+                    st.write(f"Correlación de puntos en {n} partidos comunes · {label}")
             st.caption("Los partidos compartidos no demuestran minutos simultáneos.")
         else:
             st.info("Faltan registros individuales para el partido seleccionado.")

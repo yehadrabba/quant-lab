@@ -26,6 +26,7 @@ def engine():
         @sa.event.listens_for(eng, "connect")
         def configure(conn, _):
             conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("PRAGMA recursive_triggers=ON")
             conn.execute("PRAGMA busy_timeout=15000")
 
     return eng

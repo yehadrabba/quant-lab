@@ -93,3 +93,37 @@ def player_projection(values, line):
         "push": tied / denominator,
         "historical": f,
     }
+
+
+def count_scores(history, target, actual):
+    """Log score marginal de puntos. El marcador real solo entra al puntuar."""
+    from scipy.stats import nbinom, poisson
+
+    rows = []
+    for t in (target.home, target.away):
+        xs = np.array([r["scored"] for r in team_log(history, t.id)[-20:]], dtype=float)
+        if len(xs) < 2 or xs.mean() <= 0:
+            continue
+        mu = float(xs.mean())
+        var = float(xs.var(ddof=1))
+        # Varianza <= media implica el límite Poisson de la binomial negativa.
+        k = mu * mu / (var - mu) if var > mu else None
+        score = actual.home.score if t.id == actual.home.id else actual.away.score
+        lp = float(poisson.logpmf(score, mu))
+        lo, hi = poisson.interval(0.90, mu)
+        ln = float(nbinom.logpmf(score, k, k / (k + mu))) if k is not None else lp
+        a, b = nbinom.interval(0.90, k, k / (k + mu)) if k is not None else (lo, hi)
+        rows.append(
+            {
+                "team": t.id,
+                "n": len(xs),
+                "mu": mu,
+                "k": k,
+                "observed": score,
+                "poisson_nll": -lp,
+                "nb_nll": -ln,
+                "poisson_covered": bool(lo <= score <= hi),
+                "nb_covered": bool(a <= score <= b),
+            }
+        )
+    return rows

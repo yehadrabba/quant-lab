@@ -84,6 +84,11 @@ def markdown(doc):
             )
         else:
             out.append("Aún no hay observaciones elegibles.")
+        points = perf[key].get("points", {})
+        if points.get("n"):
+            out.append(
+                f"Puntos por equipo · {points['n']} observaciones emparejadas. Pérdida logarítmica media de Poisson {points['poisson_nll']:.3f} y binomial negativa {points['nb_nll']:.3f}. La segunda ajustó dispersión adicional en {points['nb_distinct']} casos y coincidió con Poisson en los demás."
+            )
     out.extend(
         [
             "La reconstrucción usa solo resultados de partidos iniciados más de 24 horas antes. La captura posterior no demuestra qué versión se conocía en aquel momento. No se usa para acreditar rendimiento prospectivo.",

@@ -13,12 +13,16 @@ def metrics(rows):
     for model in (MODEL, REFERENCE):
         p = np.array([r[model] for r in rows], dtype=float)
         observed, predicted = calibration_curve(y, p, n_bins=5, strategy="uniform")
+        bins = np.searchsorted(np.linspace(0, 1, 6)[1:-1], p)
+        counts = np.bincount(bins)
+        nonempty = counts[counts > 0]
         report[model] = {
+            "ece_5": float(np.average(abs(observed - predicted), weights=nonempty)),
             "brier": float(brier_score_loss(y, p)),
             "log_loss": float(log_loss(y, p, labels=[0, 1])),
             "calibration": [
-                {"forecast": float(f), "observed": float(o)}
-                for f, o in zip(predicted, observed, strict=True)
+                {"forecast": float(f), "observed": float(o), "n": int(n)}
+                for f, o, n in zip(predicted, observed, nonempty, strict=True)
             ],
         }
     actual = np.array([r["actual"] for r in rows])

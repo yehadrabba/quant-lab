@@ -103,7 +103,7 @@ def ingest_prices(c, source: PriceSource, received):
                 and games[e].start < p.captured
                 and games[e].season == g.season
             ]
-            if not played or max(played)[1] != p.team:
+            if not played or {team for t, team in played if t == max(played)[0]} != {p.team}:
                 raise ValueError("Sin identidad de jugador para ese equipo")
         doc = p.model_dump(mode="json") | {"captured": stamp(p.captured)}
         ident = digest(doc)
@@ -212,4 +212,12 @@ def close_and_score(entry, g, box, quotes):
         "probability": entry["probability"],
         "unit_return": p.decimal - 1 if sign > 0 else (-1 if sign < 0 else 0),
         "last_observed": last.decimal if last and last.state == "confirmed" else None,
+        "last_observed_at": stamp(last.captured) if last and last.state == "confirmed" else None,
+        "decimal_change": last.decimal - p.decimal if last and last.state == "confirmed" else None,
+        "implied_change": 1 / last.decimal - 1 / p.decimal
+        if last and last.state == "confirmed"
+        else None,
+        "evidence": p.evidence,
+        "captured": stamp(p.captured),
+        "push": entry["push"],
     }

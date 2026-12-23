@@ -13,12 +13,12 @@ def matrix(target, logs, price_rows, ready, injuries, config):
             p for p in price_rows if (p["team"], p["player"], p["family"]) == (team, pid, family)
         ]
         reason = ""
-        if not enough:
-            status = "sin datos"
-            reason = "muestra insuficiente"
-        elif pid and any(i["player"] == pid and i["status"].lower() == "out" for i in injuries):
+        if pid and any(i["player"] == pid and i["status"].lower() == "out" for i in injuries):
             status = "excluido"
             reason = "baja informada por la fuente"
+        elif not enough:
+            status = "sin datos"
+            reason = "muestra insuficiente"
         elif any(p["usable"] and "probability" in p for p in matched):
             status = "revisado"
         elif matched and all(p["state"] == "unavailable" for p in matched):
@@ -63,6 +63,11 @@ def matrix(target, logs, price_rows, ready, injuries, config):
             players[pid] = {"logs": log, **detail}
             for family in PLAYER:
                 add(t.id, pid, log[-1]["name"], family, detail["n"] >= config.minimum)
+        for injury in injuries:
+            if injury["team"] == t.id and injury["player"] not in pool:
+                for family in PLAYER:
+                    add(t.id, injury["player"], injury["name"], family, False)
+                    rows[-1]["reason"] += " · sin historial del equipo"
         top = sorted(
             (pid for pid, log in pool.items() if players[pid]["n"] >= config.minimum),
             key=lambda pid: -sum(r["minutes"] or 0 for r in pool[pid]),
@@ -70,7 +75,20 @@ def matrix(target, logs, price_rows, ready, injuries, config):
         if len(top) == 2:
             sim = joint_players(pool, top, config.samples, config.seed)
             if sim is not None:
+                by_player = [
+                    {r["event"]: r["stats"]["PTS"] for r in pool[pid] if r["played"]} for pid in top
+                ]
+                shared = sorted(by_player[0].keys() & by_player[1].keys())
+                series = np.array([[rows[e] for e in shared] for rows in by_player])
+                corr = (
+                    float(np.corrcoef(series)[0, 1])
+                    if len(shared) >= 3 and np.all(series.std(axis=1) > 0)
+                    else None
+                )
                 joint[t.id] = {
+                    "shared_games": shared,
+                    "observed_points_correlation": corr,
+                    "conditional_on_both_playing": True,
                     "players": top,
                     "points_covariance": float(np.cov(sim[:, 3], sim[:, 9])[0, 1]),
                     "points_sum_interval": np.quantile(
@@ -90,4 +108,10 @@ def advanced(boxes):
         if len(line) == 2:
             a, b = line
             result[event] = {a: possessions(line[a], line[b]), b: possessions(line[b], line[a])}
+            minutes = sum(r["doc"]["minutes"] or 0 for r in rows)
+            for estimates in result[event].values():
+                if estimates and minutes >= 460:
+                    estimates["estimated_pace_per_48"] = (
+                        480 * estimates["estimated_possessions"] / minutes
+                    )
     return result

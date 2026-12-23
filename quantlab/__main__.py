@@ -1,6 +1,6 @@
 import argparse
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from quantlab.agents import Supervisor
@@ -36,6 +36,7 @@ def due_checks(t):
         migrate(eng)
         with eng.connect() as c:
             games, _ = snapshot(c, t)
+    eng.dispose()
     groups = {}
     for g, check in live_windows(games, t):
         day = g.start.astimezone(SPORT_DAY).date()
@@ -48,6 +49,11 @@ def main():
     parser = argparse.ArgumentParser(description="Quant Lab · investigación NBA")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
+    review_cmd = sub.add_parser("review")
+    review_cmd.add_argument("--date", type=date.fromisoformat, required=True)
+    review_cmd.add_argument("--as-of", type=datetime.fromisoformat, required=True)
+    review_cmd.add_argument("--calendar", type=Path)
+    review_cmd.add_argument("--calendar-observed", type=datetime.fromisoformat)
     run = sub.add_parser("run")
     run.add_argument("--records", type=Path)
     run.add_argument("--prices", type=Path)
@@ -62,6 +68,11 @@ def main():
         eng = engine()
         with exclusive(eng):
             migrate(eng)
+        return
+    if args.command == "review":
+        from quantlab.review import review
+
+        print(review(args.date, args.as_of, args.calendar, args.calendar_observed))
         return
     worker = Supervisor()
     if args.command == "run":

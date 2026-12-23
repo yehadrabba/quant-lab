@@ -92,6 +92,8 @@ def audit(item, history, target, refs, cutoff, config):
     }
     for pid, detail in item["players"].items():
         required.update((detail["logs"][-1]["team"], pid, k) for k in PLAYER)
+    for entry in item["injuries"]:
+        required.update((entry["team"], entry["player"], k) for k in PLAYER)
     if not required.issubset(seen):
         raise ValueError("Cobertura incompleta")
     alternatives = defaultdict(list)
@@ -131,7 +133,7 @@ def settle(c, games, refs, boxes, quotes, cutoff):
         if g is None or pred["tip"] != stamp(g.start) or refs[g.id][1] <= pred["cutoff"]:
             continue
         doc = pred["doc"]
-        row = score(g, doc["estimate"])
+        row = score(g, doc["estimate"]) if doc["estimate"] else None
         results = [
             close_and_score(p, g, boxes.get(g.id, []), quotes)
             for p in doc["prices"]
@@ -147,7 +149,7 @@ def settle(c, games, refs, boxes, quotes, cutoff):
             doc=record,
         )
         # Una observación por partido en la comparación principal.
-        if g.id not in seen:
+        if row and g.id not in seen:
             rows.append(row)
             seen.add(g.id)
         # El primer pronóstico puede preceder a la apertura del mercado.

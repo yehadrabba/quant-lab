@@ -62,3 +62,11 @@ def digest(data):
     return sha256(
         json.dumps(data, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def implementation():
+    """Huella de las fuentes Python y resolución de paquetes con las que se calculó."""
+    files = sorted((ROOT / "quantlab").rglob("*.py")) + [ROOT / "uv.lock"]
+    return digest(
+        {f.relative_to(ROOT).as_posix(): sha256(f.read_bytes()).hexdigest() for f in files}
+    )

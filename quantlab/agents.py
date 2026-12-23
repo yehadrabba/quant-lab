@@ -11,7 +11,7 @@ from quantlab import features
 from quantlab.acquisition.espn import ESPN, SourceError
 from quantlab.acquisition.prices import LocalPrices, compare, ingest_prices, quotes_at
 from quantlab.backtesting import walk_forward
-from quantlab.config import VERSION, digest, home, now, settings, stamp
+from quantlab.config import VERSION, digest, home, implementation, now, settings, stamp
 from quantlab.contracts import Capture
 from quantlab.coverage import advanced, matrix
 from quantlab.models import MODEL, REFERENCE, distribution, league
@@ -164,6 +164,10 @@ class IndependentAuditor:
             pid: team for pid, team in expected.items() if team in (target.home.id, target.away.id)
         }
         reported = {pid: detail["logs"][-1]["team"] for pid, detail in item["players"].items()}
+        if item["injuries"] != features.available(
+            ctx.injuries.get(target.id, []), ctx.cutoff, config.freshness_minutes
+        ):
+            raise ValueError("Omisión en el parte disponible")
         if expected != reported:
             raise ValueError("Omisión en el inventario observado")
         if any(item["sources"].get(g.id) != ctx.refs[g.id][0] for g in [target, *history]):
@@ -204,6 +208,7 @@ def analyze(c, run_id, config, cutoff):
         "name": MODEL,
         "reference": REFERENCE,
         "version": VERSION,
+        "implementation": implementation(),
         "config": config.model_dump(),
     }
     mid = digest(model)
@@ -218,7 +223,7 @@ def analyze(c, run_id, config, cutoff):
         item, history = QuantAnalyst().research(ctx, g, config)
         check = IndependentAuditor().verify(item, history, g, ctx, config)
         checks.append(check)
-        if item["estimate"]:
+        if item["estimate"] or any("probability" in p for p in item["prices"]):
             pid = prediction_key(mid, item)
             prior = c.execute(
                 sa.select(db.predictions)
