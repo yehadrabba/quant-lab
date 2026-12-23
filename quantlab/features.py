@@ -1,3 +1,4 @@
+import itertools
 from datetime import timedelta
 
 import numpy as np
@@ -99,6 +100,9 @@ def team_context(history, target, team):
         "away": describe([r["scored"] for r in logs if not r["home"]]),
         "days_off": max(days - 1, 0) if days is not None else None,
         "b2b": days == 1 if days is not None else None,
+        "h2h_observed": [
+            r["event"] for r in logs if r["opponent"] in (target.home.id, target.away.id)
+        ],
         "abs_margin_20": frequency([abs(r["margin"]) for r in logs], 19.5),
     }
 
@@ -115,7 +119,24 @@ def player_context(logs):
         "n": len(played),
         "dnp": len(logs) - len(played),
         "minutes": windows([r["minutes"] for r in played]),
-        "series": {k: windows([s[k] for s in stats]) for k in stats[0]} if stats else {},
+        "series": {
+            k: {
+                str(length): describe([s[k] for s in stats[-length:] if k in s])
+                for length in (5, 10, 20)
+            }
+            | {"season_observed": describe([s[k] for s in stats if k in s])}
+            for k in sorted(set().union(*(s.keys() for s in stats)))
+        },
+        "starts": sum(r["starter"] for r in played),
+        "minutes_delta_5": (
+            sum(r["minutes"] for r in played[-5:]) - sum(r["minutes"] for r in played[-10:-5])
+        )
+        / 5
+        if len(played) >= 10
+        else None,
+        "starter_transitions": sum(
+            a["starter"] != b["starter"] for a, b in itertools.pairwise(played)
+        ),
         "fg": ratio("FGM", "FGA"),
         "three": ratio("3PM", "3PA"),
         "ft": ratio("FTM", "FTA"),
@@ -148,7 +169,11 @@ def rotations(history, boxes):
             logs.setdefault(p["player"], []).append(
                 dict(p, event=g.id, start=stamp(g.start), source=r["source"])
             )
-    return {pid: [r for r in rows if r["team"] == rows[-1]["team"]] for pid, rows in logs.items()}
+    # Un regreso a un equipo no debe mezclar dos etapas separadas.
+    for pid, rows in logs.items():
+        split = max((i + 1 for i, r in enumerate(rows) if r["team"] != rows[-1]["team"]), default=0)
+        logs[pid] = rows[split:]
+    return logs
 
 
 def available(injuries, cutoff, max_age):

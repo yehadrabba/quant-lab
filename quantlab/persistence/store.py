@@ -2,6 +2,7 @@ import fcntl
 import os
 from contextlib import contextmanager
 from datetime import datetime
+from pathlib import Path
 
 import sqlalchemy as sa
 from alembic import command
@@ -40,7 +41,13 @@ def migrate(eng):
 @contextmanager
 def exclusive(eng):
     if eng.dialect.name == "sqlite":
-        with (home() / ".writer").open("a") as f:
+        database = eng.url.database
+        lock = (
+            Path(database).resolve().with_suffix(".writer")
+            if database and database != ":memory:"
+            else home() / ".writer"
+        )
+        with lock.open("a") as f:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             yield
     else:
@@ -60,6 +67,8 @@ def append(c, table, **kw):
 
 
 def save(c, cap: Capture, received=None):
+    if received is not None and cap.observed > received:
+        raise ValueError("Recepción anterior a la observación")
     sid = digest([cap.origin, stamp(cap.observed), cap.fingerprint])
     if not append(
         c,
@@ -118,7 +127,9 @@ def at(c, table, cutoff):
         .join(db.sources, table.c.source == db.sources.c.id)
         .join(receipts, receipts.c.source == table.c.source)
         .where(db.sources.c.observed <= stamp(cutoff), receipts.c.received <= stamp(cutoff))
-        .order_by(db.sources.c.observed, table.c.source, *table.primary_key.columns)
+        .order_by(
+            db.sources.c.observed, receipts.c.received, table.c.source, *table.primary_key.columns
+        )
     )
     return list(c.execute(stmt).mappings())
 

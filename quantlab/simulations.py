@@ -8,6 +8,9 @@ def paired(scores, weights, samples, seed):
     prob = np.asarray(weights, dtype=float)
     if (
         x.ndim != 2
+        or prob.ndim != 1
+        or not np.isfinite(prob).all()
+        or samples <= 0
         or len(x) != len(prob)
         or (prob < 0).any()
         or prob.sum() <= 0

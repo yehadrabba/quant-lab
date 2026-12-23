@@ -42,7 +42,9 @@ class Distribution:
             "mc_joint_win_and_above_mean_total": float(
                 np.mean(win & (draws.sum(axis=1) > self.weights @ (home + away)))
             ),
-            "mc_histogram": np.histogram(sim, bins=np.arange(-110, 111, 5))[0].tolist(),
+            "mc_histogram": np.histogram(np.clip(sim, -110, 110), bins=np.arange(-110, 111, 5))[
+                0
+            ].tolist(),
             "events": self.games,
         }
 

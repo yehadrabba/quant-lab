@@ -1,4 +1,5 @@
 import itertools
+import math
 from collections import defaultdict
 from datetime import timedelta
 
@@ -17,6 +18,22 @@ def drift(rows):
         return {"status": "muestra insuficiente", "n": len(rows)}
     delta = metrics(rows[-30:])[MODEL]["brier"] - metrics(rows[-60:-30])[MODEL]["brier"]
     return {"status": "revisar" if delta > 0.05 else "sin alerta", "delta_brier": delta, "n": 60}
+
+
+def recompute(history, target):
+    # Segunda implementación escalar sin NumPy, team_log ni Distribution.
+    weighted = []
+    for side, tid in [(1, target.home.id), (-1, target.away.id)]:
+        games = [g for g in history if tid in (g.home.id, g.away.id)]
+        for age, g in enumerate(reversed(games[-20:])):
+            orientation = side if tid == g.home.id else -side
+            margin = orientation * (g.home.score - g.away.score)
+            weighted.append((margin, 0.5 ** (age / 10) * (1 if orientation == 1 else 0.7)))
+    weighted.extend((g.home.score - g.away.score, 6 / len(history)) for g in history)
+    den = math.fsum(w for m, w in weighted)
+    return math.fsum(w for m, w in weighted if m > 0) / den, math.fsum(
+        m * w for m, w in weighted
+    ) / den
 
 
 def audit(item, history, target, refs, cutoff, config):
@@ -42,6 +59,13 @@ def audit(item, history, target, refs, cutoff, config):
             ):
                 raise ValueError("Conteo no concilia")
         p = result["probability"]
+        p2, margin = recompute(history, target)
+        if (
+            abs(p - p2) > 1e-10
+            or abs(margin - result["mean_margin"]) > 1e-9
+            or sum(result["mc_histogram"]) != config.samples
+        ):
+            raise ValueError("Reestimación independiente inconsistente")
         if (
             not 0 <= p <= 1
             or result["interval"][0] > result["interval"][1]
@@ -96,10 +120,11 @@ def settle(c, games, refs, boxes, quotes, cutoff):
     rows = []
     paper = []
     seen = set()
+    quoted = set()
     forecasts = c.execute(
         sa.select(db.predictions)
         .where(db.predictions.c.cutoff < stamp(cutoff))
-        .order_by(db.predictions.c.cutoff)
+        .order_by(db.predictions.c.cutoff, db.predictions.c.id)
     ).mappings()
     for pred in unique_predictions(forecasts):
         g = final.get(pred["event"])
@@ -125,12 +150,26 @@ def settle(c, games, refs, boxes, quotes, cutoff):
         if g.id not in seen:
             rows.append(row)
             seen.add(g.id)
-            paper.extend(record["prices"])
+        # El primer pronóstico puede preceder a la apertura del mercado.
+        for offer in record["prices"]:
+            key = (
+                g.id,
+                offer["provider"],
+                offer["team"],
+                offer["player"],
+                offer["family"],
+                offer["side"],
+                offer["line"],
+            )
+            if key not in quoted:
+                paper.append(dict(offer, event=g.id, forecast_id=pred["id"]))
+                quoted.add(key)
     return {
         "metrics": metrics(rows),
         "by_team": segments(rows),
         "drift": drift(rows),
         "paper": paper_metrics(paper),
+        "paper_records": paper,
         "results": rows,
     }
 

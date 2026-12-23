@@ -24,6 +24,26 @@ class Team(Record):
     stats: dict[str, Count] = {}
     periods: list[Count] = []
 
+    @model_validator(mode="after")
+    def validate_stats(self) -> Self:
+        allowed = {
+            "points",
+            "rebounds",
+            "assists",
+            "fieldGoalsMade",
+            "fieldGoalsAttempted",
+            "threePointFieldGoalsMade",
+            "threePointFieldGoalsAttempted",
+            "freeThrowsMade",
+            "freeThrowsAttempted",
+        }
+        if self.stats.keys() - allowed:
+            raise ValueError("Campo colectivo no admitido")
+        for stat in ("fieldGoals", "threePointFieldGoals", "freeThrows"):
+            if self.stats.get(stat + "Made", 0) > self.stats.get(stat + "Attempted", 300):
+                raise ValueError("Tiros colectivos inconsistentes")
+        return self
+
 
 class Game(Record):
     id: Identifier
@@ -40,7 +60,7 @@ class Game(Record):
         if self.home.id == self.away.id:
             raise ValueError("Identidad duplicada")
         for t in (self.home, self.away):
-            if self.state == "pre" and t.score is not None:
+            if self.state == "pre" and (t.score is not None or t.periods or t.stats):
                 raise ValueError("Marcador prematuro")
             if self.state == "final" and (
                 t.score is None
@@ -89,8 +109,31 @@ class Player(Record):
             <= s.keys()
         ):
             raise ValueError("Línea incompleta")
+        if s.keys() - {
+            "PTS",
+            "FGM",
+            "FGA",
+            "3PM",
+            "3PA",
+            "FTM",
+            "FTA",
+            "REB",
+            "OREB",
+            "DREB",
+            "AST",
+            "STL",
+            "BLK",
+            "TO",
+            "PF",
+        }:
+            raise ValueError("Campo individual no admitido")
+        if s.get("OREB", 0) + s.get("DREB", 0) > s["REB"] or (
+            {"OREB", "DREB"} <= s.keys() and s["OREB"] + s["DREB"] != s["REB"]
+        ):
+            raise ValueError("Rebotes inconsistentes")
         if not (
-            s["3PM"] <= s["FGM"] <= s["FGA"]
+            s["FGM"] - s["3PM"] <= s["FGA"] - s["3PA"]
+            and s["3PM"] <= s["FGM"] <= s["FGA"]
             and s["3PM"] <= s["3PA"] <= s["FGA"]
             and s["FTM"] <= s["FTA"]
             and s["PTS"] == 2 * s["FGM"] + s["3PM"] + s["FTM"]
@@ -123,6 +166,8 @@ class Capture(Record):
             raise ValueError("Final futuro")
         if self.players or self.injuries:
             (g,) = self.games
+            if len({i.player for i in self.injuries}) != len(self.injuries):
+                raise ValueError("Disponibilidad duplicada")
             if len({p.player for p in self.players}) != len(self.players):
                 raise ValueError("Jugador duplicado")
             if any(p.team not in {g.home.id, g.away.id} for p in self.players + self.injuries):

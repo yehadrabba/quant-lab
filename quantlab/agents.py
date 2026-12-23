@@ -46,7 +46,7 @@ class DataCollector:
                 else source.board(identifier)
             )
             with self.eng.begin() as c:
-                count += save(c, capture)
+                count += save(c, capture, now())
         if summaries:
             t = now()
             with self.eng.connect() as c:
@@ -61,7 +61,7 @@ class DataCollector:
                     try:
                         cap = source.summary(g.id)
                         with self.eng.begin() as c:
-                            count += save(c, cap)
+                            count += save(c, cap, now())
                     except SourceError as error:
                         if not str(error).startswith("Esquema"):
                             raise
@@ -156,6 +156,18 @@ class QuantAnalyst:
 
 class IndependentAuditor:
     def verify(self, item, history, target, ctx, config):
+        expected = {}
+        for g in history:
+            for r in ctx.boxes.get(g.id, []):
+                expected[r["player"]] = r["team"]
+        expected = {
+            pid: team for pid, team in expected.items() if team in (target.home.id, target.away.id)
+        }
+        reported = {pid: detail["logs"][-1]["team"] for pid, detail in item["players"].items()}
+        if expected != reported:
+            raise ValueError("Omisión en el inventario observado")
+        if any(item["sources"].get(g.id) != ctx.refs[g.id][0] for g in [target, *history]):
+            raise ValueError("Fuentes de evento incoherentes")
         return audit(item, history, target, ctx.refs, ctx.cutoff, config)
 
 
@@ -275,7 +287,10 @@ def analyze(c, run_id, config, cutoff):
         "incidents": [
             dict(r)
             for r in c.execute(
-                sa.select(db.incidents).order_by(db.incidents.c.at.desc()).limit(25)
+                sa.select(db.incidents)
+                .where(db.incidents.c.at <= stamp(cutoff))
+                .order_by(db.incidents.c.at.desc())
+                .limit(25)
             ).mappings()
         ],
     }
