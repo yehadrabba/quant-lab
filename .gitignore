@@ -228,3 +228,13 @@ __marimo__/
 *.parquet
 .env.*
 *.har
+
+# Archivos personales y material de autenticación
+*.pem
+*.key
+*.p12
+*.pfx
+*.pgpass
+*.session
+.auth/
+playwright/.auth/
