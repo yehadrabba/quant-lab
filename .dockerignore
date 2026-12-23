@@ -1,0 +1,13 @@
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!dashboard.py
+!.streamlit
+!migrations
+!quantlab
+!.streamlit/config.toml
+!migrations/**
+!quantlab/**
+**/__pycache__/
+**/*.pyc
