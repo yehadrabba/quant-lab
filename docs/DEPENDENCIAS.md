@@ -1,4 +1,4 @@
-# Dependencias de la primera entrega
+# Dependencias de la entrega auditada
 
 Python 3.12 bajo licencia PSF. El archivo uv.lock fija la resolución, versiones y huellas. La distribución de terceros puede incluir sus propios avisos. El código entregado no empaqueta los binarios de las dependencias.
 
@@ -6,7 +6,7 @@ Python 3.12 bajo licencia PSF. El archivo uv.lock fija la resolución, versiones
 |---|---|---|
 | NumPy | Vectores, cuantiles y muestreo | BSD-3-Clause y avisos de componentes incluidos |
 | pandas | Vistas tabulares | BSD-3-Clause |
-| SciPy | Referencia beta | BSD-3-Clause y avisos incluidos |
+| SciPy | Referencia beta y distribuciones de Poisson y binomial negativa | BSD-3-Clause y avisos incluidos |
 | scikit-learn | Métricas y calibración descriptiva | BSD-3-Clause |
 | Pydantic | Contratos y límites de entrada | MIT |
 | SQLAlchemy, Alembic | Persistencia y migraciones | MIT |

@@ -4,6 +4,8 @@ Sistema de investigación privada y seguimiento en papel. El primer recorrido re
 
 [Estado y resultados](STATUS.md) · [Especificación](SPECIFICATION.md) · [Arquitectura](ARCHITECTURE.md) · [Fuentes y permisos](docs/FUENTES.md) · [Criterios de aceptación](ROADMAP.md)
 
+[Auditoría del 23 y 24 de diciembre](docs/AUDITORIA.md) · [Matriz de los 20 apartados](docs/CUMPLIMIENTO.md) · [Operación de GitHub Actions](docs/OPERACION.md)
+
 ## Ejecución local
 
 Desde la raíz del repositorio en Linux, con Python 3.12 y uv 0.13.9, ejecute lo siguiente. En el espacio de trabajo entregado, el entorno virtual y la base local ya están disponibles.
@@ -31,6 +33,27 @@ QL_ESPN_AUTHORIZED=1 uv run --frozen python -m quantlab sync --days 22 --summari
 
 `--date AAAA-MM-DD` fija la última fecha deportiva. Se pueden pedir de 1 a 31 días por lote. `--event ID` es repetible. `--summaries` revisa los finales de las últimas 48 horas sin box score y los encuentros de las siguientes 12 horas. Por diseño, el contenido de una consulta posterior puede diferir. No sustituya una captura original por datos descargados posteriormente.
 
+## Reproducir un corte prepartido
+
+El comando `review` lee una base ya migrada con capturas originales. Rechaza fechas futuras, horas sin zona, partidos empezados y calendarios externos discrepantes. Si no había capturas al corte, devuelve una jornada vacía. Escribe derivados en `$QL_HOME/reviews/<huella>/` y deja los pronósticos de la base intactos.
+
+En el espacio privado de la auditoría, la base prepartido está en `var/revision` y la evaluación del día siguiente en `var/settlement`. Estos directorios no se publican. Para reproducir el corte sin el contraste opcional del calendario, ejecute lo siguiente desde la raíz del proyecto.
+
+```bash
+QL_HOME="$PWD/var/revision" uv run --frozen python -m quantlab review --date 2026-12-23 --as-of 2026-12-23T22:30:00Z
+```
+
+Para contrastar la agenda con un HTML oficial guardado legítimamente antes del corte, añada `--calendar /ruta/agenda.html --calendar-observed 2026-12-23T22:09:20.377266Z` con la hora real de su archivo. Ese sello corresponde a la captura examinada. No sustituya la evidencia prepartido por una descarga posterior. La respuesta original del sitio no se distribuye con el código.
+
+También se pueden comprobar los documentos del paquete de evidencia sin consultar ninguna fuente, sin una base de datos y sin importar el modelo. Desde la raíz, con la evidencia extraída en `evidencia/`, use estos comandos.
+
+```bash
+python3 scripts/verify_evidence.py evidencia/lote-previo/report.json evidencia/corte-1930/research.json
+python3 scripts/paper_report.py evidencia/corte-1930/research.json evidencia/evaluacion-posterior/report.json
+```
+
+El primer script presupone una jornada completa con las mismas fuentes y configuración en ambos documentos. El segundo compara los originales con una exportación posterior que resuelve exactamente esa jornada, sin usar los resultados para calcular pronósticos.
+
 ## Configuración y operación
 
 `QL_HOME` elige el directorio privado de trabajo. Por defecto es `var/`. El archivo opcional `$QL_HOME/config.json` admite los campos de [Config](quantlab/config.py). Los valores iniciales son los siguientes.
@@ -45,9 +68,9 @@ QL_ESPN_AUTHORIZED=1 uv run --frozen python -m quantlab sync --days 22 --summari
 
 La aplicación ejecuta un ciclo completo tras cada carga. El planificador también comprueba las tareas pendientes de la fecha chilena, la revisión dominical, la última hora prepartido y las horas 2 a 6 posteriores al inicio. Cada turno tiene clave única. Si se interrumpe tras guardar un informe, el reintento puede regenerar la exportación. No se recuperan automáticamente todos los días de una interrupción prolongada. Para reconstruirlos use lotes por fecha.
 
-El flujo [research.yml](.github/workflows/research.yml) comprueba los turnos dos veces por hora. Los minutos exactos dependen del runner. Sus condiciones exigen rama predeterminada, variables `QL_SCHEDULE_ENABLED=1` y `QL_ESPN_AUTHORIZED=1` y un secreto `QL_DATABASE_URL` con PostgreSQL persistente. No hay automatización externa activada. El runner conserva los informes en PostgreSQL y sus archivos locales son efímeros. No sube capturas a GitHub.
+El flujo [research.yml](.github/workflows/research.yml) comprueba los turnos dos veces por hora. Los minutos exactos dependen del runner. Sus condiciones exigen rama predeterminada, variables `QL_SCHEDULE_ENABLED=1` y `QL_ESPN_AUTHORIZED=1` y un secreto `QL_DATABASE_URL` con PostgreSQL persistente y `sslmode=verify-full`. La CI se ejecutó en GitHub. El calendario privado no se activó. El runner conserva los informes en PostgreSQL y sus archivos locales son efímeros. No sube capturas a GitHub.
 
-Para un servidor propio use `uv sync --locked --extra postgres` e inyecte una URL SQLAlchemy `postgresql+psycopg` desde el gestor de secretos. Use una base dedicada con TLS verificado y permisos acotados. La primera migración crea tablas, función y triggers. La versión actual requiere permisos de migración en cada arranque con cambios de esquema. SQLite usa un único escritor por directorio y PostgreSQL un bloqueo consultivo. Mantenga copias de seguridad cifradas y pruebe su restauración antes de operar de forma persistente.
+Para un servidor propio use `uv sync --locked --extra postgres` e inyecte una URL SQLAlchemy `postgresql+psycopg` desde el gestor de secretos. Use una base dedicada con TLS verificado y permisos acotados. La primera migración crea tablas, función y triggers. La versión actual requiere permisos de migración en cada arranque con cambios de esquema. SQLite usa un bloqueo de escritor asociado al archivo de base y PostgreSQL un bloqueo consultivo. Mantenga copias de seguridad cifradas y pruebe su restauración antes de operar de forma persistente.
 
 ## Pruebas
 
