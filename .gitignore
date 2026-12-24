@@ -221,3 +221,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Private acquisitions, local state and exports
+/var/
+*.sqlite*
+*.parquet
+.env.*
+*.har
+
+# Archivos personales y material de autenticación
+*.pem
+*.key
+*.p12
+*.pfx
+*.pgpass
+*.session
+.auth/
+playwright/.auth/
